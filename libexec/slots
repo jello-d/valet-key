@@ -96,7 +96,7 @@ pid_live() {
   p=$1
   case "$p" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$p" 2>/dev/null || return 1
-  cl=$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null || true)
+  cl=$(tr '\0' ' ' 2>/dev/null < "/proc/$p/cmdline" || true)
   case "$cl" in *"${VALET_KEY_PROC_MATCH:-}"*) return 0 ;; *) return 1 ;; esac
 }
 
