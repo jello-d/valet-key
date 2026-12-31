@@ -24,8 +24,19 @@ echo shared > "$B/projects/marker"
 export VALET_KEY_POOL_ROOT="$D/pool"
 
 # a live holder whose argv contains "claude", matching the pid_live guard.
-printf '#!/bin/sh\nsleep 30\n' > "$T/claude-hold"; chmod +x "$T/claude-hold"
-holder() { "$T/claude-hold" >/dev/null 2>&1 & echo $!; }
+# It must not outlive the test: killed, it takes its `sleep` with it (a
+# bare `sleep 30` child was orphaned by every kill, and test/run's leftover
+# check named each one).
+printf '%s\n' '#!/bin/sh' '_s=' \
+  'trap '"'"'[ -z "$_s" ] || kill "$_s" 2>/dev/null; exit 0'"'"' TERM INT HUP' \
+  'sleep 30 & _s=$!' 'wait "$_s"' \
+  > "$T/claude-hold"
+chmod +x "$T/claude-hold"
+# Every holder is recorded, so the ones no case kills (busy()'s leases) end
+# with the test.
+holder() {
+  "$T/claude-hold" >/dev/null 2>&1 & echo "$!" >> "$T/all-holders"; echo "$!"
+}
 
 sh "$SLOTS" provision "$ID" "$B" 2 >/dev/null || fail "provision failed"
 [ -L "$P/slot-1/projects" ] || fail "projects not a dir symlink"
@@ -687,4 +698,5 @@ rc=0; sh "$SLOTS" >/dev/null 2>&1 || rc=$?
 out=$(sh "$SLOTS" counts nosuch/pool 2>/dev/null || true)
 [ "$out" = "0 0 0" ] || fail "counts on a missing pool printed '$out'"
 
+while read -r _h; do kill "$_h" 2>/dev/null || :; done < "$T/all-holders"
 pass

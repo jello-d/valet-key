@@ -188,7 +188,14 @@ has "$out" "no agent API key leaking" "a clean environment was not confirmed"
 # prevent. Nothing is broken yet, which is why it needs saying out loud.
 mkdir -p "$H/.claude-saturated"
 E sh "$VK" provision claude saturated 1 >/dev/null || fail "provision failed"
-printf '#!/bin/sh\nsleep 30\n' > "$T/claude-hold"; chmod +x "$T/claude-hold"
+# It must not outlive the test: killed, it takes its `sleep` with it (a
+# bare `sleep 30` child was orphaned by every kill, and test/run's leftover
+# check named each one).
+printf '%s\n' '#!/bin/sh' '_s=' \
+  'trap '"'"'[ -z "$_s" ] || kill "$_s" 2>/dev/null; exit 0'"'"' TERM INT HUP' \
+  'sleep 30 & _s=$!' 'wait "$_s"' \
+  > "$T/claude-hold"
+chmod +x "$T/claude-hold"
 "$T/claude-hold" >/dev/null 2>&1 & hold=$!
 sleep 0.2
 E sh "$VK" slots lease claude/saturated "$H/.claude-saturated" "$hold" \
