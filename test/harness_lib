@@ -25,6 +25,9 @@
 #   doctor-hooks    doctor's checks on the hook seams themselves
 #   valet-key-slots the credential-slot pool library
 #   setup           setup.sh install/check/uninstall against a scratch prefix
+# A test run on its own is jailed too (test/run already is).
+[ -n "${TEST_JAILED:-}" ] || exec "$(dirname -- "$0")/jail" sh "$0" "$@"
+
 harness_init() {   # <name>
   TEST_NAME=$1
   HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

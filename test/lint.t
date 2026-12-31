@@ -97,7 +97,11 @@ done
 # other language it is. A file that is neither fell through is_shell and was
 # never parsed.
 for f in $(files); do
-  case ${f#"$HERE"/} in bin/*|lib/*|libexec/*|test/*) ;; *) continue ;; esac
+  case ${f#"$HERE"/} in
+    test/jail.conf) continue ;;   # the jail's walls: data, not a program
+    bin/*|lib/*|libexec/*|test/*) ;;
+    *) continue ;;
+  esac
   is_shell "$f" && continue
   head -1 "$f" 2>/dev/null | grep -q '^#!' && continue
   fail "${f#"$HERE"/}: classified as neither shell nor another language, so it
