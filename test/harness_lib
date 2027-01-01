@@ -31,8 +31,13 @@
 harness_init() {   # <name>
   TEST_NAME=$1
   HERE=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-  T=$(mktemp -d)
-  trap 'rm -rf "$T"' EXIT INT TERM
+  # THE SCRATCH DIR (agent-tools' scratch_lib, vendored): checked, then its
+  # LITERAL path baked into the EXIT trap. `trap 'rm -rf "$T"'` removed
+  # whatever T held when it fired. A signal now ends the test (exit
+  # 130/143/129) instead of removing T and carrying on. A test adds cleanup
+  # with scratch_on_exit, never a trap of its own (it would replace this).
+  . "$HERE/test/scratch_lib"
+  scratch_init "$1" || exit 1
   # SCRUB the inherited valet-key environment. This is not belt-and-braces: a
   # valet-key-launched agent exports the LIVE adapter's file policy
   # (VALET_KEY_STATIC_FILES and friends), so running the suite from inside one
