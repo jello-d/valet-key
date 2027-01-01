@@ -282,22 +282,32 @@ VALET_KEY_POOL_ROOT=$GM sh "$SLOTS" provision "$ID" "$B" 2 >/dev/null
 for _s in "$GM/$ID"/slot-*; do
   mkdir -p "$_s/.lease"; echo 999999 > "$_s/.lease/pid"   # dead holders
 done
-hg=$(holder)                                  # a LIVE pid to own the mutex
-mkdir -p "$GM/$ID/.reclaim"; echo "$hg" > "$GM/$ID/.reclaim/pid"
+# A LIVE process owns the mutex: the subshell takes the flock on fd 9 and
+# execs into sleep, so $! is the very process holding it.
+( exec 9>>"$GM/$ID/.reclaim.lock"; flock 9; exec sleep 30 ) &
+hg=$!; echo "$hg" >> "$T/all-holders"
+_w=0
+while flock -n "$GM/$ID/.reclaim.lock" true; do    # until the hold is taken
+  _w=$((_w + 1)); [ "$_w" -lt 100 ] || fail "the mutex holder never locked"
+  sleep 0.02
+done
 hg2=$(holder); sleep 0.2
 got=$(VALET_KEY_POOL_ROOT=$GM sh "$SLOTS" lease "$ID" "$B" "$hg2" 2>/dev/null)
 [ "$got" = "$B" ] ||
   fail "a slot was recycled while the reclaim mutex was held: ${got##*/}"
 
-# ...and a mutex whose owner is GONE must not wedge the pool forever: the next
-# leaser breaks it and recycles normally.
+# ...and a mutex whose owner is GONE must not wedge the pool forever: the
+# kernel drops the flock with its holder, and the next leaser recycles
+# normally. The mkdir mutex an older valet-key left behind, recorded against a
+# dead pid, must not wedge it either.
 kill "$hg" 2>/dev/null || true; wait "$hg" 2>/dev/null || true
-echo 999999 > "$GM/$ID/.reclaim/pid"          # owner recorded but dead
+mkdir -p "$GM/$ID/.reclaim"; echo 999999 > "$GM/$ID/.reclaim/pid"
 got=$(VALET_KEY_POOL_ROOT=$GM sh "$SLOTS" lease "$ID" "$B" "$hg2" 2>/dev/null)
 case $got in
   "$GM/$ID"/slot-*) ;;
   *) fail "a stale reclaim mutex wedged the pool: $got" ;;
 esac
+[ ! -e "$GM/$ID/.reclaim" ] || fail "the legacy reclaim mutex was left behind"
 kill "$hg2" 2>/dev/null || true; wait "$hg2" 2>/dev/null || true
 
 # --- concurrent reclaim: two leasers must never get the same slot ------------

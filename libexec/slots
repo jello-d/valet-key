@@ -423,10 +423,17 @@ stamp_reconciled() {   # <pooldir> <slot>
 # making the individual steps atomic makes that safe: two leasers can read the
 # same dead pid, and the second then tears down the lock the first just took.
 #
-# Breaking a mutex whose owner is gone is itself an inspect-then-modify, so it
-# is not perfectly safe either, but reaching it needs a process to have died
-# in the microseconds it holds the mutex, and the alternative (never breaking
-# it) wedges reclaim on this pool forever.
+# It is flock(1) on a file, not a mkdir with a pid inside, because the kernel
+# drops it when its holder dies: a stale mutex cannot exist, so nothing ever
+# has to break one. Breaking was the bug. Breaking is read-pid, test-pid,
+# remove, and between the read and the remove the owner could unlock and
+# exit NORMALLY and a third leaser take the mutex; the breaker then removed
+# the third's live mutex and two leasers reclaimed at once, handing out the
+# same slot (about 1 stress run in 20).
+#
+# The lock lives on fd 9 of this process and everything it runs; nothing under
+# it backgrounds, so nothing outlives the hold with the fd open.
+#
 # It WAITS, briefly, rather than giving up on first contention. Giving up
 # immediately looked tidy and was wrong: the moment reclaim matters most is a
 # reboot, when every holder is dead and several sessions start at once, and
@@ -434,20 +441,18 @@ stamp_reconciled() {   # <pooldir> <slot>
 # exact sharing the pool exists to prevent. The hold is microseconds, so a
 # bounded wait costs nothing and almost never runs twice.
 reclaim_lock() {   # <pooldir>
-  _rl=$1/.reclaim
-  _try=0
-  while [ "$_try" -lt 100 ]; do        # ~2s worst case, never reached in use
-    if mkdir "$_rl" 2>/dev/null; then echo $$ > "$_rl/pid"; return 0; fi
-    _try=$((_try + 1))
-    _rp=$(cat "$_rl/pid" 2>/dev/null || true)
-    if [ -n "$_rp" ] && ! kill -0 "$_rp" 2>/dev/null; then
-      rm -rf "$_rl"; continue          # owner is gone; take it next spin
-    fi
-    sleep 0.02 2>/dev/null || sleep 1
-  done
-  return 1
+  command -v flock >/dev/null 2>&1 || {
+    echo "valet-key: flock(1) missing; dead slots are not recycled" >&2
+    return 1
+  }
+  exec 9>>"$1/.reclaim.lock" || return 1
+  flock -w 2 9 || { exec 9>&-; return 1; }
+  # The mkdir mutex this replaced, left by an older valet-key: drop it.
+  if [ -d "$1/.reclaim" ]; then
+    rm -f "$1/.reclaim/pid"; rmdir "$1/.reclaim" 2>/dev/null || true
+  fi
 }
-reclaim_unlock() { rm -rf "$1/.reclaim"; }
+reclaim_unlock() { exec 9>&-; }
 
 # Claim the first slot matching the filters. Echoes the slot and returns 0, or
 # returns 1 if none matched.
