@@ -9,7 +9,7 @@ account for wherever you're working. You go on running `claude` exactly as
 before; valet-key does its work underneath and hands off to the real tool.
 
 It's POSIX shell: no daemon, and no runtime dependencies beyond the agent
-itself.
+itself, git and flock (`share/deps`).
 
 ---
 
@@ -93,7 +93,10 @@ with no collision; valet-key finds the real one past itself.
 
 `setup.sh` is the single entry point for the package itself: `install`,
 `uninstall`, `check` (audit the install, non-zero on drift), `paths` (every
-root it uses), `test` (run the in-repo suite), and `version`. `PREFIX` (default
+root it uses), `test` (run the in-repo suite), `version`, and `deps` (the
+system deps, `share/deps`: the only list, which `check` probes and a
+provisioner installs from; grammar: shared-notes `_install-placement.md`,
+"setup.sh deps"). `PREFIX` (default
 `~/.local`) and the `XDG_*` variables choose where everything lands.
 
 It **places a payload** rather than linking into the checkout: `install` copies
@@ -426,8 +429,9 @@ see `LICENSE`.
 
 ## Development
 
-The test suite is POSIX shell with no dependencies beyond a shell and the
-checkout. Run it with either:
+The test suite is POSIX shell with no dependencies beyond a shell, git
+(`share/deps`; resolve.t skips its git-root section without it, saying so)
+and the checkout. Run it with either:
 
     ./setup.sh test        # or: sh test/run
 

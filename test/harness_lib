@@ -50,3 +50,18 @@ harness_init() {   # <name>
 }
 pass() { printf 'ok   %s%s\n' "$TEST_NAME" "${1:+ ($1)}"; }
 fail() { printf 'FAIL %s: %s\n' "$TEST_NAME" "$1" >&2; exit 1; }
+
+# dep_have <kind> <arg>: 0 when share/deps' dep is present. Otherwise says so,
+# naming its package FROM THE LIST (never a second copy of the names), and
+# returns 1, for a test to skip the part that needs it. A dep the list does
+# not declare is a test bug: fail.
+dep_have() {
+  . "$HERE/lib/deps_lib"
+  deps_probe "$1" "$2" && return 0
+  _dh_p=$(deps_lines < "${VALET_KEY_DEPS_LIST:-$HERE/share/deps}" \
+    | awk -v k="$1" -v a="$2" '$2 == k && $3 == a { print $4; exit }')
+  [ -n "$_dh_p" ] || fail "dep_have $1 $2: share/deps does not declare it"
+  printf 'SKIPPED %s: needs %s %s (install %s)\n' "$TEST_NAME" "$1" "$2" \
+    "$_dh_p"
+  return 1
+}

@@ -1,0 +1,21 @@
+# share/deps - valet-key's system deps, its ONLY list. `sh setup.sh deps`
+# prints it, `sh setup.sh check` probes it, and the tests read it (harness
+# `dep_have`), never a copy of the names. Grammar and rules: shared-notes
+# _install-placement.md, "setup.sh deps".
+#
+#   <scope> <kind> <arg> <pkg>      pkg `-`: no apt package provides it
+
+# --- runtime ---------------------------------------------------------------
+# a cwd rule resolves on the git root, so a repo's subdirectory reaches the
+# same account as its top; the git-remote hook reads the origin URL
+runtime cmd git   git
+# slot reclaim holds a flock; without it dead slots are never recycled
+runtime cmd flock util-linux
+
+# --- optional --------------------------------------------------------------
+# the kube-context profile hook asks kubectl (no apt package on Ubuntu)
+optional cmd kubectl -
+
+# --- test ------------------------------------------------------------------
+# resolve.t builds real repos to prove the git-root resolution
+test cmd git git

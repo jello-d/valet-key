@@ -94,7 +94,7 @@ rm -f "$T/cfg/profiles" "$PD"/*
 # rule that works and one that surprises: a session started in a repo's
 # deeply-nested subdirectory is the same piece of work as one started at its
 # top, and must reach the same account.
-if command -v git >/dev/null 2>&1; then
+if dep_have cmd git; then
   mkdir -p "$T/tree/repo/src/deep"
   ( cd "$T/tree/repo" && git init -q . ) || fail "could not make a test repo"
   printf 'byroot %s/tree\n' "$T" > "$T/cfg/profiles"

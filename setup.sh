@@ -11,6 +11,7 @@
 #   ./setup.sh paths       every root this package uses, key<TAB>value
 #   ./setup.sh test        run the in-repo test suite (test/run)
 #   ./setup.sh version     the packaged version
+#   ./setup.sh deps        the system deps (share/deps), one per line
 #
 # PLACED, NEVER LINKED INTO SOURCE (shared-notes/_install-placement.md). The
 # install is a COPY into one payload tree, `~/.local/share/valet-key`, and the
@@ -55,6 +56,14 @@ _pay=$_shr/$PKG                    # THE PAYLOAD: a copy of the shipped tree
 _oldlib=$PREFIX/libexec/$PKG       # was a symlink to the clone's libexec
 _oldshims=$_shr/$PKG/shims         # the shims dir, when it lived in the payload
 RC=0
+
+# --- deps: share/deps, probed through lib/deps_lib ------------------------
+# lib/deps_lib is the shared-notes canonical, vendored; the list is the only
+# copy of the names. deps_report renders it: a missing runtime dep FAILs,
+# a missing test dep WARNs, optional deps are counted, never probed.
+. "$_root/lib/deps_lib"
+# VALET_KEY_DEPS_LIST is a TEST seam (test/deps.t feeds a list it can fail).
+DEPS_LIST=${VALET_KEY_DEPS_LIST:-$_root/share/deps}
 
 # marker contract: plain [OK]/[FAIL]/[WARN] a host styles; coloured at a tty.
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -311,17 +320,22 @@ EOF
   if [ -d "$_oldshims" ] && [ ! -L "$_oldshims" ]; then
     bad "shims still inside the payload: $_oldshims"
   fi
+  deps_report "$DEPS_LIST" '  ' || RC=1
   # Runtime health (shims routing, credential pools) is `valet-key doctor`, not
   # this: it needs shims on PATH + provisioned pools that install does not make.
 }
 
-_U="usage: setup.sh [install|uninstall|check|paths|test|version]"
+_U="usage: setup.sh [install|uninstall|check|paths|test|version|deps]"
 case "${1:-help}" in
   install)   do_install ;;
   uninstall) do_uninstall ;;
   check)     do_check; exit "$RC" ;;
   paths)     do_paths ;;
   test)      exec sh "$_root/test/run" ;;
+  deps)      [ "$#" -le 1 ] || {
+               echo "setup.sh: deps takes no option ('$2'): one list" >&2
+               exit 1; }
+             deps_lines < "$DEPS_LIST" ;;
   version)   _v=$(git -C "$_root" describe --tags --always 2>/dev/null || true)
              echo "${_v:-$PKG (unversioned)}" ;;
   -h|--help|help) echo "$_U" ;;
