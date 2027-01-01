@@ -96,8 +96,11 @@ with no collision; valet-key finds the real one past itself.
 root it uses), `test` (run the in-repo suite), `version`, and `deps` (the
 system deps, `share/deps`: the only list, which `check` probes and a
 provisioner installs from; grammar: shared-notes `_install-placement.md`,
-"setup.sh deps"). `PREFIX` (default
-`~/.local`) and the `XDG_*` variables choose where everything lands.
+"setup.sh deps"). `./setup.sh deps install` installs the missing ones
+(`test` or `optional` for those scopes): it says what is needed and that it
+takes root, then runs `sudo apt-get install`, and `install` does the same
+on a terminal before placing anything. `PREFIX` (default `~/.local`) and
+the `XDG_*` variables choose where everything lands.
 
 It **places a payload** rather than linking into the checkout: `install` copies
 the shipped tree to `~/.local/share/valet-key`, then links

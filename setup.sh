@@ -12,6 +12,9 @@
 #   ./setup.sh test        run the in-repo test suite (test/run)
 #   ./setup.sh version     the packaged version
 #   ./setup.sh deps        the system deps (share/deps), one per line
+#   ./setup.sh deps install [runtime|test|optional...]
+#                          install the missing ones (default runtime)
+#                          with sudo apt-get; `install` offers it
 #
 # PLACED, NEVER LINKED INTO SOURCE (shared-notes/_install-placement.md). The
 # install is a COPY into one payload tree, `~/.local/share/valet-key`, and the
@@ -229,6 +232,9 @@ _migrate_shims() {
 }
 
 do_install() {
+  # Deps first, before anything is placed: on a terminal the missing ones
+  # are installed (sudo asks); off one the command is named and this fails.
+  deps_ensure "$DEPS_LIST" "$0" || return 1
   mkdir -p "$_bin" "$_shr"
   # Before staging, so the move is a plain rename rather than a detour through
   # the staged tree. Order is clarity here, not correctness: the carry-across
@@ -320,22 +326,34 @@ EOF
   if [ -d "$_oldshims" ] && [ ! -L "$_oldshims" ]; then
     bad "shims still inside the payload: $_oldshims"
   fi
-  deps_report "$DEPS_LIST" '  ' || RC=1
+  deps_report "$DEPS_LIST" '  ' "$0" || RC=1
   # Runtime health (shims routing, credential pools) is `valet-key doctor`, not
   # this: it needs shims on PATH + provisioned pools that install does not make.
 }
 
 _U="usage: setup.sh [install|uninstall|check|paths|test|version|deps]"
+# _deps_verb deps [install [scope...]]: the list, or installing from it
+# (deps_install: what is missing, that root is needed, then sudo apt-get).
+# Any other argument is refused with 1: 2 would read as "not adopted".
+_deps_verb() {
+  [ "$#" -gt 1 ] || { deps_lines < "$DEPS_LIST"; return; }
+  [ "$2" = install ] || {
+    echo "setup.sh: deps takes only 'install' ('$2'): one list" >&2; exit 1; }
+  shift 2
+  for _ds; do
+    case $_ds in runtime|test|optional) ;;
+      *) echo "setup.sh: deps install: no scope '$_ds'" >&2; exit 1 ;; esac
+  done
+  deps_install "$DEPS_LIST" "$@"
+}
+
 case "${1:-help}" in
   install)   do_install ;;
   uninstall) do_uninstall ;;
   check)     do_check; exit "$RC" ;;
   paths)     do_paths ;;
   test)      exec sh "$_root/test/run" ;;
-  deps)      [ "$#" -le 1 ] || {
-               echo "setup.sh: deps takes no option ('$2'): one list" >&2
-               exit 1; }
-             deps_lines < "$DEPS_LIST" ;;
+  deps)      _deps_verb "$@" ;;
   version)   _v=$(git -C "$_root" describe --tags --always 2>/dev/null || true)
              echo "${_v:-$PKG (unversioned)}" ;;
   -h|--help|help) echo "$_U" ;;
